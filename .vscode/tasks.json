@@ -4,7 +4,7 @@
         {
             "label": "build (MSVC debug)",
             "type": "shell",
-            "command": "pushd \"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\" && call vcvars64.bat >nul && popd && if not exist build\\debug mkdir build\\debug && cl /nologo /std:c++17 /EHsc /Zi /Od /MDd /W4 /utf-8 /Fo:build\\debug\\ /Fd:build\\debug\\ /Fe:build\\debug\\proceq.exe main.cpp /link /DEBUG",
+            "command": "call \"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat\" && (if not exist build\\debug mkdir build\\debug) && cl /nologo /std:c++17 /EHsc /Zi /Od /MDd /W4 /utf-8 /Fo:build\\debug\\ /Fd:build\\debug\\ /Fe:build\\debug\\proceq.exe main.cpp /link /DEBUG",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": {
@@ -24,7 +24,7 @@
         {
             "label": "build (MSVC release)",
             "type": "shell",
-            "command": "pushd \"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\" && call vcvars64.bat >nul && popd && if not exist build\\release mkdir build\\release && cl /nologo /std:c++17 /EHsc /O2 /MT /GL /DNDEBUG /W4 /utf-8 /Fo:build\\release\\ /Fe:build\\release\\proceq.exe main.cpp /link /LTCG /INCREMENTAL:NO",
+            "command": "call \"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat\" && (if not exist build\\release mkdir build\\release) && cl /nologo /std:c++17 /EHsc /O2 /MT /GL /DNDEBUG /W4 /utf-8 /Fo:build\\release\\ /Fe:build\\release\\proceq.exe main.cpp /link /LTCG /INCREMENTAL:NO",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": {
