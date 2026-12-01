@@ -952,7 +952,7 @@ bool parse_effect_options(int argc, wchar_t* argv[], AudioSettings& settings)
         std::wstring name = argv[index];
         if (index + 1 >= argc)
         {
-            std::wcerr << name << L" needs a value" << std::endl;
+            std::wcerr << L" incorrect usage: " << name << std::endl;
             return false;
         }
 
