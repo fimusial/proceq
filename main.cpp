@@ -5,6 +5,7 @@
 #include <audioclientactivationparams.h>
 #include <mmreg.h>
 #include <cmath>
+#include <complex>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -24,6 +25,10 @@
 #define FILTER_DEFAULT_ORDER 2
 #define FILTER_MIN_ORDER 2
 #define FILTER_MAX_ORDER 16
+#define FILTER_MIN_Q 0.1
+#define FILTER_MAX_Q 18.0
+#define FILTER_BUTTERWORTH_Q 0.70710678118654752440
+#define NOTCH_DEFAULT_Q 4.0
 
 HANDLE stop_event_handle = nullptr;
 
@@ -153,7 +158,8 @@ private:
 enum class FilterType
 {
     highpass,
-    lowpass
+    lowpass,
+    notch
 };
 
 struct BiquadSection
@@ -181,6 +187,10 @@ struct AudioSettings
 {
     std::optional<double> highpass_hertz;
     std::optional<double> lowpass_hertz;
+    std::optional<double> notch_hertz;
+    std::optional<double> highpass_q;
+    std::optional<double> lowpass_q;
+    std::optional<double> notch_q;
     int filter_order = FILTER_DEFAULT_ORDER;
 };
 
@@ -197,6 +207,7 @@ struct AudioContext
     ComPointer<IAudioCaptureClient> capture_service;
     Filter highpass_filter;
     Filter lowpass_filter;
+    Filter notch_filter;
 
     ~AudioContext()
     {
@@ -436,21 +447,29 @@ bool is_float_format(const WAVEFORMATEX& format)
     return extensible.SubFormat.Data1 == WAVE_FORMAT_IEEE_FLOAT;
 }
 
-Filter design_filter(
+void add_butterworth_sections(
+    Filter& filter,
     FilterType type,
     double cutoff_hertz,
+    double q,
     int order,
     const WAVEFORMATEX& format)
 {
     double omega = 2.0 * PI * cutoff_hertz / format.nSamplesPerSec;
     double cosine = cos(omega);
     double sine = sin(omega);
-    Filter filter;
+    double resonance_scale = q / FILTER_BUTTERWORTH_Q;
+    int section_count = order / 2;
 
-    for (int index = 0; index < order / 2; index++)
+    for (int index = 0; index < section_count; index++)
     {
         double pole_angle = PI * (2 * index + 1) / (2.0 * order);
         double alpha = sine * cos(pole_angle);
+        if (index == section_count - 1)
+        {
+            alpha /= resonance_scale;
+        }
+
         double a0 = 1.0 + alpha;
 
         bool is_highpass = type == FilterType::highpass;
@@ -465,6 +484,65 @@ Filter design_filter(
         section.a2 = (1.0 - alpha) / a0;
         filter.sections.push_back(section);
     }
+}
+
+void add_notch_section(Filter& filter, std::complex<double> pole, double warped_center)
+{
+    double sigma = pole.real();
+    double magnitude_squared = std::norm(pole);
+    double center_squared = warped_center * warped_center;
+    double gain = magnitude_squared / center_squared;
+    double a0 = 1.0 - 2.0 * sigma + magnitude_squared;
+
+    BiquadSection section;
+    section.b0 = gain * (1.0 + center_squared) / a0;
+    section.b1 = gain * (2.0 * center_squared - 2.0) / a0;
+    section.b2 = section.b0;
+    section.a1 = (2.0 * magnitude_squared - 2.0) / a0;
+    section.a2 = (1.0 + 2.0 * sigma + magnitude_squared) / a0;
+    filter.sections.push_back(section);
+}
+
+void add_notch_sections(
+    Filter& filter,
+    double notch_hertz,
+    double q,
+    int order,
+    const WAVEFORMATEX& format)
+{
+    double warped_center = tan(PI * notch_hertz / format.nSamplesPerSec);
+    double warped_bandwidth = warped_center / q;
+
+    for (int index = 0; index < order / 2; index++)
+    {
+        double pole_angle = PI * (2 * index + 1) / (2.0 * order);
+        std::complex<double> prototype_pole(-cos(pole_angle), sin(pole_angle));
+
+        std::complex<double> half = warped_bandwidth / (2.0 * prototype_pole);
+        std::complex<double> spread = std::sqrt(half * half - warped_center * warped_center);
+
+        add_notch_section(filter, half + spread, warped_center);
+        add_notch_section(filter, half - spread, warped_center);
+    }
+}
+
+Filter design_filter(
+    FilterType type,
+    double frequency_hertz,
+    double q,
+    int order,
+    const WAVEFORMATEX& format)
+{
+    Filter filter;
+
+    if (type == FilterType::notch)
+    {
+        add_notch_sections(filter, frequency_hertz, q, order, format);
+    }
+    else
+    {
+        add_butterworth_sections(filter, type, frequency_hertz, q, order, format);
+    }
 
     filter.states.assign(filter.sections.size() * format.nChannels, BiquadState());
     return filter;
@@ -473,30 +551,31 @@ Filter design_filter(
 bool open_filter(
     Filter& filter,
     FilterType type,
-    std::optional<double> cutoff_hertz,
+    std::optional<double> frequency_hertz,
+    double q,
     int order,
     const wchar_t* option_name,
     const WAVEFORMATEX& format)
 {
-    if (!cutoff_hertz)
+    if (!frequency_hertz)
     {
         return true;
     }
 
     double nyquist_hertz = format.nSamplesPerSec / 2.0;
-    if (*cutoff_hertz >= nyquist_hertz)
+    if (*frequency_hertz >= nyquist_hertz)
     {
         std::wcerr << option_name << L" must be below " << nyquist_hertz << L" Hz" << std::endl;
         return false;
     }
 
-    filter = design_filter(type, *cutoff_hertz, order, format);
+    filter = design_filter(type, *frequency_hertz, q, order, format);
     return true;
 }
 
 bool open_effect(AudioContext& context, const AudioSettings& settings)
 {
-    if (!settings.highpass_hertz && !settings.lowpass_hertz)
+    if (!settings.highpass_hertz && !settings.lowpass_hertz && !settings.notch_hertz)
     {
         return true;
     }
@@ -509,10 +588,16 @@ bool open_effect(AudioContext& context, const AudioSettings& settings)
 
     return open_filter(
             context.highpass_filter, FilterType::highpass, settings.highpass_hertz,
+            settings.highpass_q.value_or(FILTER_BUTTERWORTH_Q),
             settings.filter_order, L"--hp", *context.format)
         && open_filter(
             context.lowpass_filter, FilterType::lowpass, settings.lowpass_hertz,
-            settings.filter_order, L"--lp", *context.format);
+            settings.lowpass_q.value_or(FILTER_BUTTERWORTH_Q),
+            settings.filter_order, L"--lp", *context.format)
+        && open_filter(
+            context.notch_filter, FilterType::notch, settings.notch_hertz,
+            settings.notch_q.value_or(NOTCH_DEFAULT_Q),
+            settings.filter_order, L"--notch", *context.format);
 }
 
 bool open_audio(AudioContext& context, DWORD pid, const AudioSettings& settings)
@@ -577,6 +662,7 @@ void apply_effect(AudioContext& context, BYTE* data, UINT32 frame_count)
     float* samples = reinterpret_cast<float*>(data);
     UINT16 channel_count = context.format->nChannels;
 
+    process_filter(context.notch_filter, samples, frame_count, channel_count);
     process_filter(context.highpass_filter, samples, frame_count, channel_count);
     process_filter(context.lowpass_filter, samples, frame_count, channel_count);
 }
@@ -719,8 +805,12 @@ void print_usage()
 {
     std::wcerr
         << L"Usage: proceq <process executable name>"
-        << L" [--hp <hertz>] [--lp <hertz>] [--order <even number "
-        << FILTER_MIN_ORDER << L"-" << FILTER_MAX_ORDER << L">]" << std::endl;
+        << L" [--hp <hertz>] [--hp-q <q>]"
+        << L" [--lp <hertz>] [--lp-q <q>]"
+        << L" [--notch <hertz>] [--notch-q <q>]"
+        << L" [--order <even number " << FILTER_MIN_ORDER << L"-" << FILTER_MAX_ORDER << L">]"
+        << std::endl
+        << L"q is a number from " << FILTER_MIN_Q << L" to " << FILTER_MAX_Q << std::endl;
 }
 
 bool parse_hertz(const wchar_t* text, double& hertz)
@@ -741,6 +831,39 @@ std::optional<double>* find_option_target(AudioSettings& settings, const std::ws
     if (equal(name, L"--lp"))
     {
         return &settings.lowpass_hertz;
+    }
+
+    if (equal(name, L"--notch"))
+    {
+        return &settings.notch_hertz;
+    }
+
+    return nullptr;
+}
+
+bool parse_q(const wchar_t* text, double& q)
+{
+    wchar_t* end = nullptr;
+    q = wcstod(text, &end);
+
+    return end != text && *end == L'\0' && q >= FILTER_MIN_Q && q <= FILTER_MAX_Q;
+}
+
+std::optional<double>* find_q_target(AudioSettings& settings, const std::wstring& name)
+{
+    if (equal(name, L"--hp-q"))
+    {
+        return &settings.highpass_q;
+    }
+
+    if (equal(name, L"--lp-q"))
+    {
+        return &settings.lowpass_q;
+    }
+
+    if (equal(name, L"--notch-q"))
+    {
+        return &settings.notch_q;
     }
 
     return nullptr;
@@ -772,6 +895,23 @@ bool parse_option(AudioSettings& settings, const std::wstring& name, const wchar
         return is_valid;
     }
 
+    std::optional<double>* q_target = find_q_target(settings, name);
+    if (q_target)
+    {
+        double q = 0.0;
+        if (!parse_q(text, q))
+        {
+            std::wcerr
+                << name << L" needs a number from "
+                << FILTER_MIN_Q << L" to " << FILTER_MAX_Q << std::endl;
+
+            return false;
+        }
+
+        *q_target = q;
+        return true;
+    }
+
     std::optional<double>* target = find_option_target(settings, name);
     if (!target)
     {
@@ -787,6 +927,21 @@ bool parse_option(AudioSettings& settings, const std::wstring& name, const wchar
     }
 
     *target = hertz;
+    return true;
+}
+
+bool check_q_has_filter(
+    const std::optional<double>& q,
+    const std::optional<double>& frequency_hertz,
+    const wchar_t* q_name,
+    const wchar_t* option_name)
+{
+    if (q && !frequency_hertz)
+    {
+        std::wcerr << q_name << L" needs " << option_name << std::endl;
+        return false;
+    }
+
     return true;
 }
 
@@ -814,7 +969,12 @@ bool parse_effect_options(int argc, wchar_t* argv[], AudioSettings& settings)
         return false;
     }
 
-    return true;
+    return check_q_has_filter(
+            settings.highpass_q, settings.highpass_hertz, L"--hp-q", L"--hp")
+        && check_q_has_filter(
+            settings.lowpass_q, settings.lowpass_hertz, L"--lp-q", L"--lp")
+        && check_q_has_filter(
+            settings.notch_q, settings.notch_hertz, L"--notch-q", L"--notch");
 }
 
 int wmain(int argc, wchar_t* argv[])
