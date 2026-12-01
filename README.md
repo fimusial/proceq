@@ -31,9 +31,9 @@ proceq spotify.exe --notch 3000 --notch-q 0.25 --order 8
 |---|---|
 | `<process executable name>` | Executable of the application, e.g. `spotify.exe`. Required parameter. |
 | `--hp <hertz>` | Enables the high-pass filter with this cutoff frequency. |
-| `--hp-q <q>` | Q of the high-pass filter, from 0.1 to 18. Requires `--hp` to be provided. Default: 0.707 (flat). |
+| `--hp-q <q>` | Q of the high-pass filter, from 0.1 to 18. Requires `--hp` to be provided. Default: ~0.7. |
 | `--lp <hertz>` | Enables the low-pass filter with this cutoff frequency. |
-| `--lp-q <q>` | Q of the low-pass filter, from 0.1 to 18. Requires `--lp` to be provided. Default: 0.707 (flat). |
+| `--lp-q <q>` | Q of the low-pass filter, from 0.1 to 18. Requires `--lp` to be provided. Default: ~0.7. |
 | `--notch <hertz>` | Enables the notch (band-stop) filter centered on this frequency. |
 | `--notch-q <q>` | Q of the notch filter, from 0.1 to 18. Requires `--notch` to be provided. Higher is narrower (width is about frequency / Q). Default: 4. |
 | `--order <n>` | Order of all filters, an even number from 2 to 16. Higher is steeper (about 6 dB per octave per order). Default: 2. |
@@ -41,7 +41,7 @@ proceq spotify.exe --notch 3000 --notch-q 0.25 --order 8
 - Without `--hp`, `--lp` and `--notch` the audio is passed through unchanged.
 - When both are given, `--hp` must be lower than `--lp`.
 - Frequencies must be below half of the sample rate of the output device (for example 24000 Hz at 48 kHz).
-- For the high-pass and low-pass filters Q is the gain at the cutoff frequency, whatever the order: the default 0.707 is -3 dB (a flat Butterworth response), 1 is 0 dB, and anything above 0.707 adds a resonance peak there (+25 dB at 18).
+- For the high-pass and low-pass filters Q is the gain at the cutoff frequency, whatever the order: the default ~0.7 is -3 dB (a flat Butterworth response), 1 is 0 dB, and anything above adds a resonance peak there (+25 dB at 18).
 - For the notch filter Q sets the width of the stop band (its -3 dB edges), `--order` sets how steep the edges are. The notch has `n` second-order sections.
 
 ## Requirements and notes
