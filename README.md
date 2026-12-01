@@ -15,7 +15,7 @@ A small Windows console tool that acts as a new, filtered audio source for one a
 ## Usage
 
 ```
-proceq <process executable name>
+proceq <exe name>
     [--hp <hertz>] [--hp-q <q>]
     [--lp <hertz>] [--lp-q <q>]
     [--notch <hertz>] [--notch-q <q>]
@@ -29,7 +29,7 @@ proceq spotify.exe --notch 3000 --notch-q 0.25 --order 8
 
 | Argument | Description |
 |---|---|
-| `<process executable name>` | Executable of the application, e.g. `spotify.exe`. Required parameter. |
+| `<exe name>` | Executable of the application, e.g. `spotify.exe`. Required parameter. |
 | `--hp <hertz>` | Enables the high-pass filter with this cutoff frequency. |
 | `--hp-q <q>` | Q of the high-pass filter, from 0.1 to 18. Requires `--hp` to be provided. Default: ~0.7. |
 | `--lp <hertz>` | Enables the low-pass filter with this cutoff frequency. |

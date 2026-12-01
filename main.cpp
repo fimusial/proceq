@@ -804,7 +804,7 @@ int run_audio(DWORD pid, const AudioSettings& settings)
 void print_usage()
 {
     std::wcerr
-        << L"Usage: proceq <process executable name>"
+        << L"Usage: proceq <exe name>"
         << L" [--hp <hertz>] [--hp-q <q>]"
         << L" [--lp <hertz>] [--lp-q <q>]"
         << L" [--notch <hertz>] [--notch-q <q>]"
