@@ -7,11 +7,9 @@ A small Windows console tool that acts as a new, filtered audio source for one a
 ## Audio Flow
 
 ```
-                  +--> [ original audio ]--> [ Output device X ]
-                  |
-[ Application ] --+
-                  |
-                  +--> [ filtered audio ] --> [ Default output device Y ]
+                +--> [filtered audio] --> [Output device A (Windows default)]
+[Application] --+
+                +--> [original audio] --> [Output device B]
 ```
 
 ## Usage
@@ -29,16 +27,16 @@ proceq spotify.exe --hp 500 --lp 15000 --order 8
 proceq spotify.exe --notch 3000 --notch-q 0.25 --order 8
 ```
 
-| Argument | Required | Description |
-|---|---|---|
-| `<process executable name>` | yes | Executable of the application, e.g. `spotify.exe`. |
-| `--hp <hertz>` | only with `--hp-q` | Enables the high-pass filter with this cutoff frequency. |
-| `--hp-q <q>` | no | Q of the high-pass filter, from 0.1 to 18. Default: 0.707 (flat). Needs `--hp`. |
-| `--lp <hertz>` | only with `--lp-q` | Enables the low-pass filter with this cutoff frequency. |
-| `--lp-q <q>` | no | Q of the low-pass filter, from 0.1 to 18. Default: 0.707 (flat). Needs `--lp`. |
-| `--notch <hertz>` | no | Enables the notch (band-stop) filter centered on this frequency. |
-| `--notch-q <q>` | no | Q of the notch filter, from 0.1 to 18. Higher is narrower (width is about frequency / q). Default: 4. Needs `--notch`. |
-| `--order <n>` | no | Order of all filters, an even number from 2 to 16. Higher is steeper (about 6 dB per octave per order). Default: 2. |
+| Argument | Description |
+|---|---|
+| `<process executable name>` | Executable of the application, e.g. `spotify.exe`. Required parameter. |
+| `--hp <hertz>` | Enables the high-pass filter with this cutoff frequency. |
+| `--hp-q <q>` | Q of the high-pass filter, from 0.1 to 18. Requires `--hp` to be provided. Default: 0.707 (flat). |
+| `--lp <hertz>` | Enables the low-pass filter with this cutoff frequency. |
+| `--lp-q <q>` | Q of the low-pass filter, from 0.1 to 18. Requires `--lp` to be provided. Default: 0.707 (flat). |
+| `--notch <hertz>` | Enables the notch (band-stop) filter centered on this frequency. |
+| `--notch-q <q>` | Q of the notch filter, from 0.1 to 18. Requires `--notch` to be provided. Higher is narrower (width is about frequency / Q). Default: 4. |
+| `--order <n>` | Order of all filters, an even number from 2 to 16. Higher is steeper (about 6 dB per octave per order). Default: 2. |
 
 - Without `--hp`, `--lp` and `--notch` the audio is passed through unchanged.
 - When both are given, `--hp` must be lower than `--lp`.
